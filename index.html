@@ -30,13 +30,14 @@ header{background:#fff;position:sticky;top:0;z-index:50;border-bottom:1px solid 
 .search-input:focus{border-color:var(--pink)}
 
 /* Выезжающее меню (бургер) */
-.side-menu{position:fixed;top:0;left:-100%;width:250px;height:100%;background:#fff;z-index:100;transition:0.3s;padding:20px;box-shadow:2px 0 10px rgba(0,0,0,0.1);}
+.side-menu{position:fixed;top:0;left:-100%;width:250px;height:100%;background:#fff;z-index:100;transition:0.3s;padding:20px;box-shadow:2px 0 10px rgba(0,0,0,0.1);overflow-y:auto;}
 .side-menu.open{left:0;}
 .menu-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:99;}
 .menu-overlay.open{display:block;}
 .menu-title{font-family:Georgia; font-size:22px; margin-bottom:20px; color:#85556a;}
 .menu-item{padding:15px 0; border-bottom:1px solid var(--line); font-size:16px; cursor:pointer; color:var(--dark);}
 .menu-item:active{color:var(--pink)}
+.menu-divider{margin-top:15px;}
 
 /* ======= ОСТАЛЬНОЙ САЙТ ======= */
 .hero{max-width:1180px;margin:15px auto 40px;padding:0 15px;}
@@ -102,12 +103,15 @@ header{background:#fff;position:sticky;top:0;z-index:50;border-bottom:1px solid 
 <!-- Выезжающее меню -->
 <div class="menu-overlay" id="menuOverlay" onclick="toggleMenu()"></div>
 <div class="side-menu" id="sideMenu">
-  <div class="menu-title">Категории</div>
+  <div class="menu-title">Меню</div>
   <div class="menu-item" onclick="scrollToCategory('Все'); toggleMenu();">Все товары</div>
   <div class="menu-item" onclick="scrollToCategory('Латексные'); toggleMenu();">Латексные</div>
   <div class="menu-item" onclick="scrollToCategory('Фольгированные'); toggleMenu();">Фольгированные</div>
   <div class="menu-item" onclick="scrollToCategory('Цифры'); toggleMenu();">Цифры</div>
   <div class="menu-item" onclick="scrollToCategory('Наборы'); toggleMenu();">Наборы</div>
+  <div class="menu-divider"></div>
+  <div class="menu-item" onclick="sendReferral(); toggleMenu();">🎁 Пригласить друзей</div>
+  <div class="menu-item" id="adminMenuItem" style="display:none;" onclick="openAdmin(); toggleMenu();">⚙️ Добавить товар</div>
 </div>
 
 <section class="hero">
@@ -120,6 +124,22 @@ header{background:#fff;position:sticky;top:0;z-index:50;border-bottom:1px solid 
 
 <section class="section" id="catalog">
   <div id="catalog-container"></div>
+</section>
+
+<!-- Админ-форма: видна только админу (проверка в JS по admin=1, настоящая проверка в боте) -->
+<section class="section" id="adminSection" style="display:none; margin-top:30px; margin-bottom:30px;">
+  <h2 class="category-title">⚙️ Админ: новый товар</h2>
+  <input class="field" id="pName" placeholder="Название товара">
+  <select class="field" id="pCat">
+    <option>Латексные</option>
+    <option>Фольгированные</option>
+    <option>Цифры</option>
+    <option>Наборы</option>
+  </select>
+  <input class="field" id="pPrice" type="number" placeholder="Цена, ₽">
+  <input class="field" id="pImg" placeholder="Ссылка на фото (можно пропустить)">
+  <textarea class="field" id="pDesc" placeholder="Описание"></textarea>
+  <button style="width:100%;background:#d9a3ad;color:white;padding:15px;border-radius:5px;border:none;font-weight:bold;" onclick="addProduct()">ДОБАВИТЬ ТОВАР</button>
 </section>
 
 <div class="overlay" id="overlay" onclick="closeCart()"></div>
@@ -144,6 +164,13 @@ header{background:#fff;position:sticky;top:0;z-index:50;border-bottom:1px solid 
 <script>
 const tg = window.Telegram?.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
+
+// Админ видит пункт "Добавить товар", если бот открыл страницу с ?admin=1
+// (настоящая проверка прав — в боте, чужие товары он не сохранит)
+if (new URLSearchParams(location.search).get("admin") === "1") {
+  const m = document.getElementById("adminMenuItem");
+  if (m) m.style.display = "block";
+}
 
 let productsData = [];
 let cart = {};
@@ -227,6 +254,32 @@ function filterProducts() {
       card.style.display = "none";
     }
   });
+}
+
+// --- РЕФЕРАЛКА И АДМИН-ФОРМА ---
+function sendReferral() {
+  if (!tg) return alert("Откройте через Telegram");
+  tg.sendData(JSON.stringify({ type: "kapriz_referral_request" }));
+}
+
+function openAdmin() {
+  document.getElementById("adminSection").style.display = "block";
+  document.getElementById("adminSection").scrollIntoView({behavior: "smooth"});
+}
+
+function addProduct() {
+  if (!tg) return alert("Откройте через Telegram");
+  const name = document.getElementById("pName").value.trim();
+  const price = parseFloat(document.getElementById("pPrice").value);
+  if (!name || !price || price <= 0) return alert("Заполните название и цену");
+  tg.sendData(JSON.stringify({
+    type: "kapriz_product_add",
+    name: name,
+    cat: document.getElementById("pCat").value,
+    price: price,
+    desc: document.getElementById("pDesc").value.trim(),
+    img: document.getElementById("pImg").value.trim()
+  }));
 }
 
 // --- КОРЗИНА ---
