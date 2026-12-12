@@ -1,0 +1,20 @@
+name: Bot
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */5 * * *"
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 290
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pyTelegramBotAPI
+      - run: python main.py
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
+          ADMIN_IDS: ${{ secrets.ADMIN_IDS }}
