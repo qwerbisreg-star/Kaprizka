@@ -3,10 +3,17 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "0 */5 * * *"
+permissions:
+  contents: write
 jobs:
   run-bot:
     runs-on: ubuntu-latest
     timeout-minutes: 290
+    env:
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
+      ADMIN_IDS: ${{ secrets.ADMIN_IDS }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -14,7 +21,3 @@ jobs:
           python-version: "3.11"
       - run: pip install pyTelegramBotAPI
       - run: python main.py
-        env:
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
-          ADMIN_IDS: ${{ secrets.ADMIN_IDS }}

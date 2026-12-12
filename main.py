@@ -858,7 +858,7 @@ def raffle_history(message):
 # УПРАВЛЕНИЕ КАТАЛОГОМ (АДМИНКА)
 # =========================================================
 
-GITHUB_TOKEN = os.getenv("KAPRIZKA_GITHUB_TOKEN")
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN") or os.getenv("KAPRIZKA_GITHUB_TOKEN")
 GITHUB_OWNER = "qwerbisreg-star"
 GITHUB_REPO = "Kaprizka"
 GITHUB_BRANCH = "main"
@@ -912,23 +912,11 @@ def catalog_admin_products(message):
     if not catalog_admin(message.from_user.id): return
     try:
         catalog, _ = catalog_load()
-        if not catalog.get("products"):
-            return bot.send_message(message.chat.id, "Пусто.")
+        if not catalog.get("products"): return bot.send_message(message.chat.id, "Пусто.")
         for p in catalog["products"]:
-            visible = p.get("visible", True)
-            kb = types.InlineKeyboardMarkup()
-            kb.row(
-                types.InlineKeyboardButton("✏️ Редактировать", callback_data=f"edit:{p['id']}"),
-                types.InlineKeyboardButton("🙈" if visible else "👁", callback_data=f"visibility:{p['id']}"),
-                types.InlineKeyboardButton("🗑", callback_data=f"delete:{p['id']}"),
-            )
-            bot.send_message(
-                message.chat.id,
-                f"{'✅' if visible else '🙈'} ID {p['id']} — {p['name']} — {p['price']:g} ₽",
-                reply_markup=kb,
-            )
-    except Exception as e:
-        bot.send_message(message.chat.id, f"Ошибка: {e}")
+            status = "✅" if p.get("visible", True) else "🙈"
+            bot.send_message(message.chat.id, f"{status} ID: {p['id']} | {p['name']} | {p['price']} ₽")
+    except Exception as e: bot.send_message(message.chat.id, f"Ошибка: {e}")
 
 def catalog_add_name(message):
     if not catalog_admin(message.from_user.id) or not message.text: return
@@ -1010,30 +998,6 @@ def catalog_list_button(message): catalog_admin_products(message)
 @bot.message_handler(func=lambda m: m.from_user.id in ADMIN_IDS and m.text == "❌ Закрыть меню")
 def catalog_close_menu(message): bot.send_message(message.chat.id, "Закрыто.", reply_markup=types.ReplyKeyboardRemove())
 
-@bot.message_handler(func=lambda m: m.from_user.id in ADMIN_IDS and m.text == "👁 Скрыть / показать")
-def catalog_visibility_button(message):
-    catalog_admin_products(message)
-
-@bot.message_handler(func=lambda m: m.from_user.id in ADMIN_IDS and m.text == "🗑 Удалить товар")
-def catalog_delete_button(message):
-    msg = bot.send_message(message.chat.id, "Отправь ID товара (список: /products):")
-    bot.register_next_step_handler(msg, catalog_delete_id_step)
-
-def catalog_delete_id_step(message):
-    if not catalog_admin(message.from_user.id) or not (message.text or "").isdigit():
-        return
-    try:
-        catalog, sha = catalog_load()
-        pid = int(message.text)
-        old_count = len(catalog["products"])
-        catalog["products"] = [p for p in catalog["products"] if int(p["id"]) != pid]
-        if len(catalog["products"]) == old_count:
-            return bot.send_message(message.chat.id, "Не найден.")
-        catalog_save(catalog, sha)
-        bot.send_message(message.chat.id, "🗑 Удалён.")
-    except Exception as e:
-        bot.send_message(message.chat.id, f"Ошибка: {e}")
-
 # =========================================================
 # РЕДАКТИРОВАНИЕ ТОВАРА
 # =========================================================
@@ -1088,17 +1052,9 @@ def catalog_edit_field_step(message):
 def catalog_edit_value_step(message):
     uid = message.from_user.id
     if not catalog_admin(uid) or uid not in catalog_states: return
-    if (message.text or "").strip() == "Отмена":
-        catalog_states.pop(uid, None)
-        return bot.send_message(message.chat.id, "Отменено.", reply_markup=types.ReplyKeyboardRemove())
-
-    state = catalog_states[uid]
-    field = state.get("field")
-    value = (message.text or "").strip()
+    state = catalog_states[uid]; field = state.get("field"); value = (message.text or "").strip()
     if not value: return bot.send_message(message.chat.id, "Пусто.")
-
     if field == "price":
-
         try: value = float(value.replace(",", "."))
         except: return bot.send_message(message.chat.id, "Не число.")
     if field == "cat" and value not in CATEGORIES: return bot.send_message(message.chat.id, "Неверно.")
@@ -1124,6 +1080,67 @@ def catalog_edit_photo_step(message):
         catalog_save(catalog, sha); catalog_states.pop(uid, None)
         bot.send_message(message.chat.id, "✅ Фото обновлено!", reply_markup=types.ReplyKeyboardRemove())
     except Exception as e: bot.send_message(message.chat.id, f"Ошибка: {e}")
+
+# =========================================================
+# INLINE CALLBACKS
+# =========================================================
+@bot.message_handler(func=lambda m: m.from_user.id in ADMIN_IDS and m.text == "🗑 Удалить товар")
+def catalog_delete_button(message):
+    msg = bot.send_message(message.chat.id, "ID товара на удаление:")
+    bot.register_next_step_handler(msg, catalog_delete_id_step)
+
+def catalog_delete_id_step(message):
+    if not catalog_admin(message.from_user.id) or not (message.text or "").isdigit():
+        return bot.send_message(message.chat.id, "Нужно число — ID товара.")
+    try:
+        catalog, sha = catalog_load()
+        pid = int(message.text)
+        old_count = len(catalog["products"])
+        catalog["products"] = [p for p in catalog["products"] if int(p.get("id", 0)) != pid]
+        if len(catalog["products"]) == old_count:
+            return bot.send_message(message.chat.id, "Не найден.")
+        catalog_save(catalog, sha)
+        bot.send_message(message.chat.id, "🗑 Удалён.")
+    except Exception as e:
+        bot.send_message(message.chat.id, f"Ошибка: {e}")
+
+@bot.message_handler(func=lambda m: m.from_user.id in ADMIN_IDS and m.text == "👁 Скрыть / показать")
+def catalog_visibility_button(message):
+    try:
+        catalog, _ = catalog_load()
+        if not catalog.get("products"):
+            return bot.send_message(message.chat.id, "Товаров пока нет.")
+        lines = [f"ID {p['id']} — {p['name']} ({'✅ виден' if p.get('visible', True) else '🙈 скрыт'})"
+                 for p in catalog["products"]]
+        bot.send_message(message.chat.id, "\n".join(lines))
+        msg = bot.send_message(message.chat.id, "ID товара, который переключить:")
+        bot.register_next_step_handler(msg, catalog_visibility_id_step)
+    except Exception as e:
+        bot.send_message(message.chat.id, f"Ошибка: {e}")
+
+def catalog_visibility_id_step(message):
+    if not catalog_admin(message.from_user.id) or not (message.text or "").isdigit():
+        return bot.send_message(message.chat.id, "Нужно число — ID товара.")
+    try:
+        catalog, sha = catalog_load()
+        product = next((p for p in catalog["products"] if int(p.get("id", 0)) == int(message.text)), None)
+        if not product:
+            return bot.send_message(message.chat.id, "Не найден.")
+        product["visible"] = not product.get("visible", True)
+        catalog_save(catalog, sha)
+        bot.send_message(message.chat.id,
+            f"Товар «{product['name']}» теперь {'виден ✅' if product['visible'] else 'скрыт 🙈'}.")
+    except Exception as e:
+        bot.send_message(message.chat.id, f"Ошибка: {e}")
+@bot.callback_query_handler(func=lambda call: True)
+def callbacks_extra(call):
+    data = call.data or ""
+    if data == "back_to_menu": bot.answer_callback_query(call.id); show_main_menu(call.message.chat.id, call.from_user.id); return
+    if data == "admin_menu":
+        bot.answer_callback_query(call.id)
+        if is_admin(call.from_user.id): admin_catalog_menu(call.message.chat.id)
+        return
+    if data.startswith("visibility:"): catalog_visibility_callback(call); return
 
 def catalog_visibility_callback(call):
     if not catalog_admin(call.from_user.id): return bot.answer_callback_query(call.id, "Нет доступа")
