@@ -19,6 +19,7 @@ from telebot import types
 # =========================================================
 
 TOKEN = os.getenv("BOT_TOKEN")
+PENDING_PHOTO = {}
 SHOP_URL = "https://qwerbisreg-star.github.io/Kaprizka/?v=2"
 DB_NAME = "kapriz.db"
 
@@ -621,6 +622,33 @@ def web_app_order(message):
         if order.get("type") == "kapriz_referral_request":
             send_referral_info(message)
             return
+        if order.get("type") == "kapriz_product_add":
+            if not is_admin(message.from_user.id):
+                bot.send_message(message.chat.id, "⛔ Нет доступа.")
+                return
+            name = str(order.get("name") or "").strip()
+            cat = str(order.get("cat") or "").strip()
+            desc = str(order.get("desc") or "").strip()
+            img = str(order.get("img") or "").strip()
+            try:
+                price = float(order.get("price") or 0)
+            except (TypeError, ValueError):
+                price = 0
+            if not name or price <= 0:
+                bot.send_message(message.chat.id, "Нужны название и цена больше 0.")
+                return
+            catalog, sha = catalog_load()
+            products = catalog.setdefault("products", [])
+            pid = max([int(p.get("id", 0)) for p in products] or [0]) + 1
+            products.append({"id": pid, "name": name, "cat": cat or "Латексные",
+                             "price": price, "desc": desc, "img": img, "visible": True})
+            catalog_save(catalog, sha)
+            PENDING_PHOTO[message.from_user.id] = pid
+            bot.send_message(message.chat.id,
+                f"✅ Товар «{name}» добавлен (ID {pid}).\n"
+                "📸 Пришлите фото товара одним сообщением — я его прикреплю.\n"
+                "Не хотите сейчас — напишите /дальше.")
+            return
         if order.get("type") != "kapriz_order":
             return
         items = order.get("items", [])
@@ -659,6 +687,31 @@ def web_app_order(message):
         bot.send_message(message.chat.id, "✅ Заказ принят! После проверки оплаты мы подтвердим его.")
     except Exception as e:
         print("Ошибка заказа:", e)
+
+@bot.message_handler(content_types=["photo"])
+def admin_product_photo(message):
+    pid = PENDING_PHOTO.pop(message.from_user.id, None)
+    if pid is None or not is_admin(message.from_user.id):
+        return
+    try:
+        url = catalog_upload_photo(message.photo[-1].file_id, pid)
+        catalog, sha = catalog_load()
+        for p in catalog.setdefault("products", []):
+            if int(p.get("id", 0)) == pid:
+                p["img"] = url
+                break
+        catalog_save(catalog, sha)
+        bot.send_message(message.chat.id,
+            f"📸 Фото добавлено к товару ID {pid}. Сайт обновится через минуту.")
+    except Exception as e:
+        PENDING_PHOTO[message.from_user.id] = pid
+        bot.send_message(message.chat.id, f"Ошибка: {e}. Пришлите фото ещё раз.")
+
+@bot.message_handler(commands=["дальше", "отмена", "cancel"])
+def skip_photo(message):
+    if PENDING_PHOTO.pop(message.from_user.id, None):
+        bot.send_message(message.chat.id,
+            "Хорошо. Фото можно добавить позже: /admin → ✏️ Редактировать товар.")
 
 # =========================================================
 # СТАТИСТИКА
@@ -879,6 +932,8 @@ def github_request(path, method="GET", data=None):
 def catalog_load():
     try: res = github_request("catalog.json"); return json.loads(base64.b64decode(res["content"]).decode("utf-8")), res["sha"]
     except Exception: return {"products": []}, None
+
+
 
 def catalog_save(catalog, sha=None):
     content = json.dumps(catalog, ensure_ascii=False, indent=2).encode("utf-8")
