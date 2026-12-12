@@ -710,8 +710,12 @@ def web_app_order(message):
         )
         send_admins(text, parse_mode="HTML", reply_markup=keyboard)
         bot.send_message(message.chat.id, "✅ Заказ принят! После проверки оплаты мы подтвердим его.")
-    except Exception as e:
+        except Exception as e:
         print("Ошибка заказа:", e)
+        try:
+            bot.send_message(message.chat.id, f"⚠️ Ошибка: {e}")
+        except Exception:
+            pass
 
 # =========================================================
 # СТАТИСТИКА
