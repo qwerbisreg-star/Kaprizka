@@ -277,10 +277,11 @@ def award_referral_if_first_paid(conn, buyer_id, order_id):
 def welcome_buttons(user_id):
     keyboard = types.InlineKeyboardMarkup()
 
+    shop_url = SHOP_URL + ("&admin=1" if is_admin(user_id) else "")
     keyboard.add(
         types.InlineKeyboardButton(
             "🎈 Перейти в магазин «Капризка»",
-            web_app=types.WebAppInfo(url=SHOP_URL)
+            web_app=types.WebAppInfo(url=shop_url)
         )
     )
 
